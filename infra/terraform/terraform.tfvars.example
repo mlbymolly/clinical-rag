@@ -1,0 +1,35 @@
+# =============================================================================
+# terraform.tfvars.example
+# Copy to terraform.tfvars and fill in your values.
+# NEVER commit terraform.tfvars to source control — it may contain sensitive values.
+# =============================================================================
+
+project_id  = "mdepew-"
+region      = "us-central1"
+environment = "dev"   # dev | staging | prod
+
+# Spanner
+spanner_instance_name    = "clinical-graph-instance"
+spanner_database_name    = "cdss_db"
+spanner_processing_units = 100   # 100 = 0.1 node (dev); 1000 = 1 node (prod)
+spanner_deletion_protection = false  # set true for staging/prod
+
+# Networking
+vpc_name          = "cdss-vpc"
+subnet_cidr       = "10.10.0.0/24"
+subnet_proxy_cidr = "10.10.1.0/24"
+
+# KMS
+kms_key_ring_name   = "cdss-keyring"
+kms_rotation_period = "7776000s"   # 90 days
+
+# Storage
+raw_docs_bucket_suffix  = "cdss-raw-documents"
+raw_docs_retention_days = 2555   # 7 years
+
+# Labels
+common_labels = {
+  managed_by = terraform
+  env = dev 
+  owner = molly.depew@egen.ai
+}

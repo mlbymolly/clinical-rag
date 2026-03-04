@@ -1,0 +1,178 @@
+# =============================================================================
+# GitHub Actions CI/CD — CDSS RAG API → Cloud Run
+# =============================================================================
+# Triggered on: push to main branch
+#
+# Pipeline:
+#   1. lint      — flake8 + bandit
+#   2. test      — pytest (mocked Spanner / Vertex AI)
+#   3. build     — Docker build + push to Artifact Registry
+#   4. deploy    — deploy to Cloud Run
+#   5. smoke     — hit /health on the live service
+#
+# Required GitHub secrets:
+#   GCP_PROJECT_ID        — GCP project ID
+#   GCP_SA_KEY            — Service account JSON key (base64-encoded)
+#                           OR use Workload Identity Federation (preferred)
+#   GCP_REGION            — e.g. us-central1
+#   CLOUD_RUN_SERVICE     — Cloud Run service name (e.g. cdss-rag-api-dev)
+#   ARTIFACT_REGISTRY_REPO — Artifact Registry repo (e.g. cdss-images)
+# =============================================================================
+
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  GCP_REGION: ${{ secrets.GCP_REGION || 'us-central1' }}
+  SERVICE_NAME: ${{ secrets.CLOUD_RUN_SERVICE || 'cdss-rag-api-dev' }}
+  AR_REPO: ${{ secrets.ARTIFACT_REGISTRY_REPO || 'cdss-images' }}
+  IMAGE: ${{ secrets.GCP_REGION || 'us-central1' }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ secrets.ARTIFACT_REGISTRY_REPO || 'cdss-images' }}/rag-api
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Lint
+  # ---------------------------------------------------------------------------
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lint tools
+        run: pip install flake8 bandit[toml]
+
+      - name: flake8
+        run: |
+          flake8 src/api/ src/rag/ src/ingestion/ \
+            --max-line-length=100 \
+            --extend-ignore=E203,W503 \
+            --exclude=__pycache__,.venv
+
+      - name: bandit
+        run: |
+          bandit -r src/api/ src/rag/ \
+            --severity-level medium \
+            --confidence-level medium \
+            --skip B101,B601
+
+  # ---------------------------------------------------------------------------
+  # Test
+  # ---------------------------------------------------------------------------
+  test:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Install dependencies
+        run: |
+          uv sync
+          uv pip install pytest pytest-asyncio pytest-mock httpx
+
+      - name: Run tests
+        run: uv run pytest tests/ -v --tb=short -q
+
+  # ---------------------------------------------------------------------------
+  # Build & Push
+  # ---------------------------------------------------------------------------
+  build:
+    runs-on: ubuntu-latest
+    needs: test
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          # For Workload Identity Federation, replace the above with:
+          # workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          # service_account: ${{ secrets.WIF_SA_EMAIL }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Build and push Docker image
+        run: |
+          SHORT_SHA=${GITHUB_SHA::7}
+          docker build \
+            -f src/api/Dockerfile \
+            -t ${{ env.IMAGE }}:${SHORT_SHA} \
+            -t ${{ env.IMAGE }}:${{ github.ref_name }} \
+            -t ${{ env.IMAGE }}:latest \
+            .
+          docker push ${{ env.IMAGE }} --all-tags
+
+  # ---------------------------------------------------------------------------
+  # Deploy to Cloud Run
+  # ---------------------------------------------------------------------------
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Deploy to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          region: ${{ env.GCP_REGION }}
+          image: ${{ env.IMAGE }}:${{ github.sha }}
+
+  # ---------------------------------------------------------------------------
+  # Smoke test
+  # ---------------------------------------------------------------------------
+  smoke-test:
+    runs-on: ubuntu-latest
+    needs: deploy
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Smoke test /health
+        run: |
+          SERVICE_URL=$(gcloud run services describe ${{ env.SERVICE_NAME }} \
+            --region=${{ env.GCP_REGION }} \
+            --format="value(status.url)")
+          echo "Service URL: $SERVICE_URL"
+
+          TOKEN=$(gcloud auth print-identity-token --audiences="$SERVICE_URL")
+
+          STATUS=$(curl -sf -o /dev/null -w "%{http_code}" \
+            -H "Authorization: Bearer $TOKEN" \
+            "$SERVICE_URL/health")
+          [ "$STATUS" = "200" ] || { echo "Health check failed: HTTP $STATUS"; exit 1; }
+
+          echo "Smoke test passed."

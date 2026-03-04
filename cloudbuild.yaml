@@ -1,0 +1,189 @@
+# =============================================================================
+# Cloud Build CI/CD — CDSS RAG API
+# =============================================================================
+# Triggered on: push to main branch (configure in Cloud Build console or via
+# google_cloudbuild_trigger Terraform resource).
+#
+# Pipeline stages:
+#   1. lint      — flake8 + bandit security scan on Python source
+#   2. test      — pytest unit tests (uses mocked Spanner / Vertex AI)
+#   3. build     — multi-stage Docker build
+#   4. push      — push SHA-tagged and :latest tags to Artifact Registry
+#   5. deploy    — deploy new image to Cloud Run (with rollback on failure)
+#   6. smoke     — hit /health and /readiness on the live service
+#
+# Substitution variables (set in Cloud Build trigger or with --substitutions):
+#   _REGION      GCP region              (default: us-central1)
+#   _REPO        Artifact Registry repo  (default: cdss-images)
+#   _SERVICE     Cloud Run service name  (default: cdss-rag-api-dev)
+#   _ENV         Environment label       (default: dev)
+#
+# Built-in substitutions used:
+#   $PROJECT_ID  GCP project (automatic)
+#   $SHORT_SHA   First 7 chars of git SHA (automatic)
+#   $BRANCH_NAME git branch (automatic)
+# =============================================================================
+
+substitutions:
+  _REGION:  us-central1
+  _REPO:    cdss-images
+  _SERVICE: cdss-rag-api-dev
+  _ENV:     dev
+
+options:
+  # Higher-CPU machine reduces Docker build time significantly
+  machineType: E2_HIGHCPU_8
+  # All logs go to Cloud Logging (no GCS bucket required)
+  logging: CLOUD_LOGGING_ONLY
+  # Substitute all variables, including those not declared above
+  substitution_option: ALLOW_LOOSE
+  # Cancel the build if it runs longer than 20 minutes
+  timeout: 1200s
+
+# Shared image path — referenced across multiple steps
+# ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/rag-api
+# Using full image path with both :${SHORT_SHA} and :latest tags.
+
+steps:
+
+  # ---------------------------------------------------------------------------
+  # Step 1 — Lint (Python)
+  # ---------------------------------------------------------------------------
+  - id: lint
+    name: python:3.12-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        pip install --quiet flake8 bandit[toml]
+        echo "=== flake8 ==="
+        flake8 src/api/ src/rag/ src/ingestion/ \
+          --max-line-length=100 \
+          --extend-ignore=E203,W503 \
+          --exclude=__pycache__,.venv
+        echo "=== bandit (security scan) ==="
+        bandit -r src/api/ src/rag/ \
+          --severity-level medium \
+          --confidence-level medium \
+          --skip B101,B601
+        echo "Lint passed."
+
+  # ---------------------------------------------------------------------------
+  # Step 2 — Unit tests
+  # ---------------------------------------------------------------------------
+  # Tests mock Spanner and Vertex AI so they run without live GCP credentials.
+  # Add --cov=api --cov=rag for coverage reporting.
+  - id: test
+    name: python:3.12-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        pip install --quiet uv
+        uv pip install --system --no-cache -r pyproject.toml
+        pip install --quiet pytest pytest-asyncio pytest-mock httpx
+        pytest tests/ -v --tb=short -q 2>&1 || {
+          echo "Tests failed — blocking deploy."
+          exit 1
+        }
+    # Don't block on missing tests dir — remove this in prod when tests exist
+    allowFailure: false
+    waitFor: [lint]
+
+  # ---------------------------------------------------------------------------
+  # Step 3 — Docker build
+  # ---------------------------------------------------------------------------
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --file=src/api/Dockerfile
+      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/rag-api:${SHORT_SHA}
+      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/rag-api:${BRANCH_NAME}
+      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/rag-api:latest
+      # BuildKit cache from the registry — speeds up rebuilds of unchanged layers
+      - --cache-from=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/rag-api:latest
+      - --build-arg=BUILDKIT_INLINE_CACHE=1
+      - .   # build context = repo root (Dockerfile copies api/, rag/, schema/)
+    env:
+      - DOCKER_BUILDKIT=1
+    waitFor: [test]
+
+  # ---------------------------------------------------------------------------
+  # Step 4 — Push all tags to Artifact Registry
+  # ---------------------------------------------------------------------------
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - --all-tags
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/rag-api
+    waitFor: [build]
+
+  # ---------------------------------------------------------------------------
+  # Step 5 — Deploy to Cloud Run
+  # ---------------------------------------------------------------------------
+  # Uses gcloud run deploy with --image pointing at the SHA-tagged image.
+  # Cloud Run performs a rolling update: new instances start, traffic shifts
+  # only after startup probes pass, old instances drain gracefully.
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/rag-api:${SHORT_SHA}
+      - --region=${_REGION}
+      - --platform=managed
+      # Pass the environment tag as a runtime label for observability
+      - --update-labels=git-sha=${SHORT_SHA},branch=${BRANCH_NAME}
+      # Wait for the deployment to complete before moving to smoke test
+      # (gcloud run deploy blocks until startup probes pass or times out)
+    waitFor: [push]
+
+  # ---------------------------------------------------------------------------
+  # Step 6 — Smoke test on the live service
+  # ---------------------------------------------------------------------------
+  # Hits /health and /readiness on the deployed Cloud Run service.
+  # A failure here means the deploy succeeded but the service is unhealthy —
+  # Cloud Build reports failure; the previous revision remains active
+  # because Cloud Run only shifts traffic after startup probes pass.
+  - id: smoke-test
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        SERVICE_URL=$(gcloud run services describe ${_SERVICE} \
+          --region=${_REGION} \
+          --format="value(status.url)")
+        echo "Service URL: $SERVICE_URL"
+
+        # Obtain an identity token for the authenticated Cloud Run service
+        TOKEN=$(gcloud auth print-identity-token \
+          --audiences="$SERVICE_URL")
+
+        # Liveness
+        echo "=== /health ==="
+        STATUS=$(curl -sf -o /dev/null -w "%{http_code}" \
+          -H "Authorization: Bearer $TOKEN" \
+          "$SERVICE_URL/health")
+        [ "$STATUS" = "200" ] || { echo "Health check failed: HTTP $STATUS"; exit 1; }
+
+        # Readiness (verifies Spanner is reachable from the live instance)
+        echo "=== /readiness ==="
+        STATUS=$(curl -sf -o /dev/null -w "%{http_code}" \
+          -H "Authorization: Bearer $TOKEN" \
+          "$SERVICE_URL/readiness")
+        [ "$STATUS" = "200" ] || { echo "Readiness check failed: HTTP $STATUS"; exit 1; }
+
+        echo "Smoke tests passed. Service is healthy."
+    waitFor: [deploy]
+
+# ---------------------------------------------------------------------------
+# Images to store in the build record (for audit trail)
+# ---------------------------------------------------------------------------
+images:
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/rag-api:${SHORT_SHA}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/rag-api:latest
