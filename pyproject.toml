@@ -4,15 +4,14 @@ version = "0.1.0"
 description = ""
 requires-python = ">=3.13,<3.14"
 dependencies = [
-  # Google Cloud
   "google-cloud-spanner>=3.44.0",
+  # Google Cloud
   "google-cloud-aiplatform>=1.60.0",
   "google-cloud-secret-manager>=2.12.0",
   "google-cloud-storage>=2.12.0",
   "google-cloud-logging>=2.12.0",
   "google-cloud-monitoring>=2.12.0",
-  "google-cloud-trace>=2.12.0",
-  "google-cloud-spanner>=3.44.0",
+  "google-cloud-trace>=1.0.0",
   # LangChain
   "langchain>=0.3.0",
   "langchain-core>=0.3.0",
@@ -25,6 +24,7 @@ dependencies = [
   "uvicorn[standard]>=0.32.0",  # [standard] includes httptools + uvloop for performance
   # Utilities
   "python-dotenv>=1.0.0",
+  "pydantic>=2.0.0",
 ]
 
 [build-system]
@@ -32,4 +32,4 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/api", "src/infra", "src/ingestion", "src/rag", "src/schema"]
+packages = ["src/api", "src/ingestion", "src/rag"]
