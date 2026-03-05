@@ -64,12 +64,21 @@ resource "google_kms_crypto_key" "storage" {
 # The Spanner service agent is: service-PROJECT_NUMBER@gcp-sa-spanner.iam.gserviceaccount.com
 # Spanner cannot encrypt/decrypt data without this binding.
 
+# Force-create the Spanner service agent so it exists before we reference it in IAM
+resource "google_project_service_identity" "spanner" {
+  provider = google-beta
+  project  = var.project_id
+  service  = "spanner.googleapis.com"
+
+  depends_on = [google_project_service.apis["spanner.googleapis.com"]]
+}
+
 resource "google_kms_crypto_key_iam_member" "spanner_sa_kms" {
   crypto_key_id = google_kms_crypto_key.spanner.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
-  member        = "serviceAccount:service-${local.project_number}@gcp-sa-spanner.iam.gserviceaccount.com"
+  member        = "serviceAccount:${google_project_service_identity.spanner.email}"
 
-  depends_on = [google_project_service.apis["spanner.googleapis.com"]]
+  depends_on = [google_project_service_identity.spanner]
 }
 
 # ---------------------------------------------------------------------------
@@ -77,6 +86,9 @@ resource "google_kms_crypto_key_iam_member" "spanner_sa_kms" {
 # ---------------------------------------------------------------------------
 # The Storage service agent is: service-PROJECT_NUMBER@gs-project-accounts.iam.gserviceaccount.com
 
+# GCS service agent uses a different email pattern than other service identities.
+# The google_project_service_identity for storage doesn't return an email,
+# so we use the well-known format directly.
 resource "google_kms_crypto_key_iam_member" "storage_sa_kms" {
   crypto_key_id = google_kms_crypto_key.storage.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"

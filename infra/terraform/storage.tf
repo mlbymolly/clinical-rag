@@ -142,8 +142,8 @@ resource "google_pubsub_subscription" "ingestion_worker" {
   name  = "cdss-ingestion-worker-${var.environment}"
   topic = google_pubsub_topic.ingestion_trigger.id
 
-  # Allow up to 20 minutes for a single large document to be ingested
-  ack_deadline_seconds = 1200
+  # Allow up to 10 minutes for a single large document to be ingested
+  ack_deadline_seconds = 600
 
   # Dead-letter after 5 delivery failures → prevents poison-pill documents
   # from blocking the queue indefinitely
@@ -178,4 +178,6 @@ resource "google_pubsub_topic_iam_member" "gcs_pubsub_publisher" {
   topic  = google_pubsub_topic.ingestion_trigger.id
   role   = "roles/pubsub.publisher"
   member = "serviceAccount:service-${local.project_number}@gs-project-accounts.iam.gserviceaccount.com"
+
+  depends_on = [google_project_service.apis["storage.googleapis.com"]]
 }

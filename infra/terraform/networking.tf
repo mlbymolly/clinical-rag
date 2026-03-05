@@ -108,7 +108,7 @@ resource "google_compute_global_address" "psc_spanner" {
 }
 
 resource "google_compute_global_forwarding_rule" "psc_spanner" {
-  name                  = "psc-spanner-fwd-${var.environment}"
+  name                  = "pscspanner${var.environment}"
   target                = "all-apis"          # routes to all Google APIs
   network               = google_compute_network.cdss.id
   ip_address            = google_compute_global_address.psc_spanner.id

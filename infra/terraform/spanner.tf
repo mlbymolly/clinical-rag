@@ -20,6 +20,7 @@ resource "google_spanner_instance" "cdss" {
   #   100  = 0.1 node — adequate for dev/staging (no SLA)
   #   1000 = 1 node   — minimum for production SLA (99.99% availability)
   processing_units = var.spanner_processing_units
+  edition          = var.spanner_edition
 
   labels = merge(var.common_labels, { environment = var.environment })
 

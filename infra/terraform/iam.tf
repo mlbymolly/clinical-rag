@@ -1,20 +1,3 @@
-# =============================================================================
-# IAM — Service Accounts and Role Bindings
-# =============================================================================
-# Two workload identities following least-privilege:
-#
-#   cdss-ingestion-sa  — runs the LLMGraphTransformer ingestion pipeline
-#     Needs: Spanner write, Vertex AI (embeddings), GCS read, Secret Manager read
-#
-#   cdss-rag-api-sa    — runs the RAG engine / Cloud Run service
-#     Needs: Spanner read, Vertex AI (embeddings + Gemini), Secret Manager read
-#
-# Separation of duties: the RAG API has no write access to Spanner.
-# The ingestion SA has no access to Gemini (it only calls the embedding model).
-#
-# Audit logging is enabled at the project level for all Spanner data operations
-# to maintain a complete access audit trail required by HIPAA.
-# =============================================================================
 
 # ---------------------------------------------------------------------------
 # Service account — Ingestion pipeline
@@ -105,6 +88,12 @@ resource "google_project_iam_member" "rag_log_writer" {
 resource "google_project_iam_member" "rag_trace_agent" {
   project = var.project_id
   role    = "roles/cloudtrace.agent"
+  member  = google_service_account.rag_api.member
+}
+
+resource "google_project_iam_member" "rag_metrics_writer" {
+  project = var.project_id
+  role    = "roles/monitoring.metricWriter"
   member  = google_service_account.rag_api.member
 }
 

@@ -23,16 +23,16 @@
 # ---------------------------------------------------------------------------
 # Stage 1 — dependency builder
 # ---------------------------------------------------------------------------
-FROM python:3.12-slim AS builder
+FROM python:3.13-slim AS builder
 
 WORKDIR /build
 
 # Install OS-level build deps needed by some Python packages (e.g., grpcio)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        gcc \
-        g++ \
-        libssl-dev \
-        curl \
+    gcc \
+    g++ \
+    libssl-dev \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv for fast, reproducible dependency resolution
@@ -46,13 +46,13 @@ RUN uv pip install --system --no-cache -r pyproject.toml
 # ---------------------------------------------------------------------------
 # Stage 2 — runtime image
 # ---------------------------------------------------------------------------
-FROM python:3.12-slim AS runtime
+FROM python:3.13-slim AS runtime
 
 # --- Security: non-root user ---
 # Cloud Run runs as UID 0 by default but best practice is to drop privileges.
 # UID/GID 1001 avoids conflict with common system users.
 RUN groupadd --gid 1001 appgroup \
- && useradd  --uid 1001 --gid appgroup --create-home --shell /bin/bash appuser
+    && useradd  --uid 1001 --gid appgroup --create-home --shell /bin/bash appuser
 
 WORKDIR /app
 
@@ -99,12 +99,12 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 # --timeout-graceful-shutdown: gives in-flight requests 30 s to complete
 #              before the container is killed on scale-in.
 CMD ["sh", "-c", \
-     "uvicorn api.main:app \
-        --host 0.0.0.0 \
-        --port ${PORT} \
-        --workers 1 \
-        --timeout-graceful-shutdown 30 \
-        --log-level info \
-        --no-access-log"]
+    "uvicorn api.main:app \
+    --host 0.0.0.0 \
+    --port ${PORT} \
+    --workers 1 \
+    --timeout-graceful-shutdown 30 \
+    --log-level info \
+    --no-access-log"]
 # access logs are handled by the FastAPI middleware (structured JSON)
 # so uvicorn's own access log is disabled to avoid duplicate entries

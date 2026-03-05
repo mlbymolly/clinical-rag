@@ -66,6 +66,17 @@ variable "spanner_deletion_protection" {
   default     = true
 }
 
+variable "spanner_edition" {
+  description = "Spanner edition. Vector Search requires ENTERPRISE or higher."
+  type        = string
+  default     = "ENTERPRISE"
+
+  validation {
+    condition     = contains(["STANDARD", "ENTERPRISE", "ENTERPRISE_PLUS"], var.spanner_edition)
+    error_message = "spanner_edition must be one of: STANDARD, ENTERPRISE, ENTERPRISE_PLUS."
+  }
+}
+
 # ---------------------------------------------------------------------------
 # Networking
 # ---------------------------------------------------------------------------

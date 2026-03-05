@@ -410,8 +410,7 @@ async def create_recommendation(
         request_id, body.patient_id, elapsed_ms,
     )
 
-    return RecommendationResponse(
-        request_id=request_id,
+    return RecommendationResponse(request_id=request_id,
         patient_id=result["patient_id"],
         query=result["query"],
         recommendation=result["recommendation"],
@@ -441,6 +440,8 @@ if __name__ == "__main__":
     os.environ.setdefault("GCP_REGION", "us-central1")
     os.environ.setdefault("ENVIRONMENT", "dev")
     os.environ.setdefault("LOG_LEVEL", "DEBUG")
+    # Disable Spanner metrics locally to avoid noisy PERMISSION_DENIED errors if local ADC lack Monitoring permissions
+    os.environ.setdefault("GOOGLE_CLOUD_SPANNER_ENABLE_METRICS", "false")
 
     uvicorn.run(
         "api.main:app",

@@ -19,7 +19,7 @@
 -- -----------------------------------------------------------------------------
 -- Patient: a de-identified individual whose care record is being analysed.
 -- -----------------------------------------------------------------------------
-CREATE TABLE Patients (
+CREATE TABLE IF NOT EXISTS Patients (
     patient_id          STRING(36)  NOT NULL,   -- UUID v4
     mrn                 STRING(64),              -- Medical Record Number (hash)
     birth_year          INT64,                   -- age bucket for de-identification
@@ -36,7 +36,7 @@ CREATE TABLE Patients (
 -- Embeddings capture the semantic meaning of the free-text description so that
 -- fuzzy query matching ("bad headache" ≈ "cephalalgia") works via ANN search.
 -- -----------------------------------------------------------------------------
-CREATE TABLE Symptoms (
+CREATE TABLE IF NOT EXISTS Symptoms (
     symptom_id          STRING(36)  NOT NULL,
     name                STRING(256) NOT NULL,   -- canonical clinical name
     description         STRING(MAX),            -- free-text definition
@@ -52,7 +52,7 @@ CREATE TABLE Symptoms (
 -- -----------------------------------------------------------------------------
 -- Medication: a drug or therapeutic agent.
 -- -----------------------------------------------------------------------------
-CREATE TABLE Medications (
+CREATE TABLE IF NOT EXISTS Medications (
     medication_id       STRING(36)  NOT NULL,
     name                STRING(256) NOT NULL,   -- brand name
     generic_name        STRING(256),            -- INN / generic
@@ -68,7 +68,7 @@ CREATE TABLE Medications (
 -- -----------------------------------------------------------------------------
 -- Condition: a disease, disorder, or clinical finding at the diagnostic level.
 -- -----------------------------------------------------------------------------
-CREATE TABLE Conditions (
+CREATE TABLE IF NOT EXISTS Conditions (
     condition_id        STRING(36)  NOT NULL,
     name                STRING(256) NOT NULL,
     icd10_code          STRING(16),
@@ -86,7 +86,7 @@ CREATE TABLE Conditions (
 -- Stored separately from Patient so it can be independently versioned and
 -- access-controlled under HIPAA/GDPR data classification rules.
 -- -----------------------------------------------------------------------------
-CREATE TABLE GeneticProfiles (
+CREATE TABLE IF NOT EXISTS GeneticProfiles (
     profile_id          STRING(36)  NOT NULL,
     patient_id          STRING(36)  NOT NULL,   -- FK → Patients
     -- gene_variants: JSON object, e.g. {"CYP2C9": "*1/*3", "VKORC1": "-1639G>A"}
@@ -106,7 +106,7 @@ CREATE TABLE GeneticProfiles (
 -- Modelled as a first-class node (rather than purely as an edge property) so
 -- it can carry rich evidence metadata and be directly queried.
 -- -----------------------------------------------------------------------------
-CREATE TABLE Interactions (
+CREATE TABLE IF NOT EXISTS Interactions (
     interaction_id      STRING(36)  NOT NULL,
     interaction_type    STRING(32)  NOT NULL,   -- 'drug_drug' | 'drug_condition' | 'drug_gene'
     severity            STRING(16)  NOT NULL,   -- 'contraindicated' | 'major' | 'moderate' | 'minor'
@@ -129,7 +129,7 @@ CREATE TABLE Interactions (
 -- HAS_SYMPTOM: Patient → Symptom
 -- Captures a patient's reported or observed symptom at a point in time.
 -- -----------------------------------------------------------------------------
-CREATE TABLE PatientHasSymptom (
+CREATE TABLE IF NOT EXISTS PatientHasSymptom (
     patient_id          STRING(36)  NOT NULL,   -- FK → Patients
     symptom_id          STRING(36)  NOT NULL,   -- FK → Symptoms
     onset_date          DATE,
@@ -145,7 +145,7 @@ CREATE TABLE PatientHasSymptom (
 -- TAKES: Patient → Medication
 -- Active or historical prescriptions.
 -- -----------------------------------------------------------------------------
-CREATE TABLE PatientTakesMedication (
+CREATE TABLE IF NOT EXISTS PatientTakesMedication (
     patient_id          STRING(36)  NOT NULL,   -- FK → Patients
     medication_id       STRING(36)  NOT NULL,   -- FK → Medications
     start_date          DATE,
@@ -161,7 +161,7 @@ CREATE TABLE PatientTakesMedication (
 -- -----------------------------------------------------------------------------
 -- DIAGNOSED_WITH: Patient → Condition
 -- -----------------------------------------------------------------------------
-CREATE TABLE PatientDiagnosis (
+CREATE TABLE IF NOT EXISTS PatientDiagnosis (
     patient_id          STRING(36)  NOT NULL,   -- FK → Patients
     condition_id        STRING(36)  NOT NULL,   -- FK → Conditions
     diagnosed_date      DATE,
@@ -175,7 +175,7 @@ CREATE TABLE PatientDiagnosis (
 -- INDICATES_CONDITION: Symptom → Condition
 -- Encodes the diagnostic relationship (one symptom can indicate many conditions).
 -- -----------------------------------------------------------------------------
-CREATE TABLE SymptomIndicatesCondition (
+CREATE TABLE IF NOT EXISTS SymptomIndicatesCondition (
     symptom_id          STRING(36)  NOT NULL,   -- FK → Symptoms
     condition_id        STRING(36)  NOT NULL,   -- FK → Conditions
     likelihood          FLOAT64,                -- prior probability P(condition | symptom)
@@ -187,7 +187,7 @@ CREATE TABLE SymptomIndicatesCondition (
 -- TREATED_BY: Condition → Medication
 -- First-line and alternative treatment relationships.
 -- -----------------------------------------------------------------------------
-CREATE TABLE ConditionTreatedBy (
+CREATE TABLE IF NOT EXISTS ConditionTreatedBy (
     condition_id        STRING(36)  NOT NULL,   -- FK → Conditions
     medication_id       STRING(36)  NOT NULL,   -- FK → Medications
     treatment_line      STRING(16),             -- 'first' | 'second' | 'adjunct'
@@ -202,7 +202,7 @@ CREATE TABLE ConditionTreatedBy (
 -- and then Interaction -[AFFECTS]-> Medication.
 -- This lets a single Interaction node link to all affected drugs.
 -- -----------------------------------------------------------------------------
-CREATE TABLE MedicationInteractsVia (
+CREATE TABLE IF NOT EXISTS MedicationInteractsVia (
     medication_id       STRING(36)  NOT NULL,   -- FK → Medications (the precipitant drug)
     interaction_id      STRING(36)  NOT NULL,   -- FK → Interactions
     role                STRING(16)  NOT NULL,   -- 'precipitant' | 'object'
@@ -214,7 +214,7 @@ CREATE TABLE MedicationInteractsVia (
 -- Explicit edge for graph traversal (even though GeneticProfiles is interleaved,
 -- an edge makes traversal via GQL MATCH natural).
 -- -----------------------------------------------------------------------------
-CREATE TABLE PatientHasGeneticProfile (
+CREATE TABLE IF NOT EXISTS PatientHasGeneticProfile (
     patient_id          STRING(36)  NOT NULL,   -- FK → Patients
     profile_id          STRING(36)  NOT NULL,   -- FK → GeneticProfiles
     profile_version     INT64       NOT NULL DEFAULT (1),
@@ -228,7 +228,7 @@ CREATE TABLE PatientHasGeneticProfile (
 -- num_leaves controls the ANN index granularity; tune based on dataset size.
 -- Every nullable embedding column needs WHERE embedding IS NOT NULL.
 
-CREATE VECTOR INDEX SymptomEmbeddingIdx
+CREATE VECTOR INDEX IF NOT EXISTS SymptomEmbeddingIdx
     ON Symptoms (embedding)
     WHERE embedding IS NOT NULL
     OPTIONS (
@@ -237,7 +237,7 @@ CREATE VECTOR INDEX SymptomEmbeddingIdx
         num_leaves    = 1000
     );
 
-CREATE VECTOR INDEX MedicationEmbeddingIdx
+CREATE VECTOR INDEX IF NOT EXISTS MedicationEmbeddingIdx
     ON Medications (embedding)
     WHERE embedding IS NOT NULL
     OPTIONS (
@@ -246,7 +246,7 @@ CREATE VECTOR INDEX MedicationEmbeddingIdx
         num_leaves    = 1000
     );
 
-CREATE VECTOR INDEX ConditionEmbeddingIdx
+CREATE VECTOR INDEX IF NOT EXISTS ConditionEmbeddingIdx
     ON Conditions (embedding)
     WHERE embedding IS NOT NULL
     OPTIONS (
@@ -255,7 +255,7 @@ CREATE VECTOR INDEX ConditionEmbeddingIdx
         num_leaves    = 1000
     );
 
-CREATE VECTOR INDEX InteractionEmbeddingIdx
+CREATE VECTOR INDEX IF NOT EXISTS InteractionEmbeddingIdx
     ON Interactions (embedding)
     WHERE embedding IS NOT NULL
     OPTIONS (
@@ -264,7 +264,7 @@ CREATE VECTOR INDEX InteractionEmbeddingIdx
         num_leaves    = 500
     );
 
-CREATE VECTOR INDEX GeneticProfileEmbeddingIdx
+CREATE VECTOR INDEX IF NOT EXISTS GeneticProfileEmbeddingIdx
     ON GeneticProfiles (embedding)
     WHERE embedding IS NOT NULL
     OPTIONS (

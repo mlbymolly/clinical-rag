@@ -2,11 +2,17 @@
 name = "clinical-graph-rag"
 version = "0.1.0"
 description = ""
-requires-python = ">=3.12"
+requires-python = ">=3.13,<3.14"
 dependencies = [
   # Google Cloud
   "google-cloud-spanner>=3.44.0",
   "google-cloud-aiplatform>=1.60.0",
+  "google-cloud-secret-manager>=2.12.0",
+  "google-cloud-storage>=2.12.0",
+  "google-cloud-logging>=2.12.0",
+  "google-cloud-monitoring>=2.12.0",
+  "google-cloud-trace>=2.12.0",
+  "google-cloud-spanner>=3.44.0",
   # LangChain
   "langchain>=0.3.0",
   "langchain-core>=0.3.0",

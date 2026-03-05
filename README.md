@@ -36,30 +36,29 @@ terraform init -backend-config="bucket=YOUR_STATE_BUCKET"
 terraform apply
 
 # Apply the Spanner Graph schema
-cd ../scripts
-bash apply_schema.sh
+bash infra/scripts/apply_schema.sh
 ```
 
 ### 3. Ingest data into the knowledge graph
 
 ```bash
 # Set required env vars
-export GOOGLE_CLOUD_PROJECT=your-project
+export GOOGLE_CLOUD_PROJECT=$(gcloud config get-value project)
 export SPANNER_INSTANCE=clinical-graph-instance
 export SPANNER_DATABASE=cdss_db
 
 # Run the ingestion pipeline against your source documents
-python -m ingestion.ingestion
+uv run python -m ingestion.ingestion
 ```
 
 ### 4. Run the API locally
 
 ```bash
-export GOOGLE_CLOUD_PROJECT=your-project
+export GOOGLE_CLOUD_PROJECT=$(gcloud config get-value project)
 export SPANNER_INSTANCE=clinical-graph-instance
 export SPANNER_DATABASE=cdss_db
 
-python src/api/main.py
+uv run python src/api/main.py
 # → http://localhost:8080/docs  (Swagger UI)
 ```
 

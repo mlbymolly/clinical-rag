@@ -25,15 +25,15 @@ set -euo pipefail
 # Parse arguments
 # ---------------------------------------------------------------------------
 
-PROJECT_ID=""
-INSTANCE_ID=""
-DATABASE_ID=""
+PROJECT_ID="mdepew-sandbox-488610"
+INSTANCE_ID="clinical-graph-instance"
+DATABASE_ID="clinical-rag-spanner"
 DDL_FILE=""
 DRY_RUN=false
 
 while [[ $# -gt 0 ]]; do
   case $1 in
-    --project)   PROJECT_ID="$2";   shift 2 ;;
+    --project|--project-id) PROJECT_ID="$2";   shift 2 ;;
     --instance)  INSTANCE_ID="$2";  shift 2 ;;
     --database)  DATABASE_ID="$2";  shift 2 ;;
     --ddl-file)  DDL_FILE="$2";     shift 2 ;;
@@ -45,7 +45,7 @@ done
 # Default DDL file path — relative to repo root
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-DDL_FILE="${DDL_FILE:-$REPO_ROOT/schema/spanner_ddl.sql}"
+DDL_FILE="${DDL_FILE:-$REPO_ROOT/src/schema/spanner_ddl.sql}"
 
 # Validate required args
 for var in PROJECT_ID INSTANCE_ID DATABASE_ID; do
@@ -145,27 +145,7 @@ for batch_file in "$TMPDIR_STMTS"/batch_*.sql; do
   gcloud spanner databases ddl update "$DATABASE_ID" \
     --instance="$INSTANCE_ID" \
     --project="$PROJECT_ID" \
-    --ddl-file="$batch_file" \
-    --async  # returns an operation ID immediately
-
-  # Retrieve and poll the last operation
-  OPERATION_ID=$(
-    gcloud spanner operations list \
-      --instance="$INSTANCE_ID" \
-      --database="$DATABASE_ID" \
-      --project="$PROJECT_ID" \
-      --filter="metadata.@type:UpdateDatabaseDdlMetadata" \
-      --sort-by="~createTime" \
-      --limit=1 \
-      --format="value(name)" \
-    | awk -F/ '{print $NF}'
-  )
-
-  echo "  Waiting for operation $OPERATION_ID to complete..."
-  gcloud spanner operations wait "$OPERATION_ID" \
-    --instance="$INSTANCE_ID" \
-    --project="$PROJECT_ID" \
-    --database="$DATABASE_ID"
+    --ddl-file="$batch_file"
 
   echo "  Batch $BATCH_NUM applied successfully."
   echo ""

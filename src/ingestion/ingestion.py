@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import uuid
 from array import array
 from dataclasses import dataclass, field
@@ -42,7 +43,7 @@ from langchain_experimental.graph_transformers.llm import (
     Node,
     Relationship,
 )
-from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
+from langchain_google_vertexai import ChatVertexAI, VertexAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(name)s | %(message)s")
@@ -58,12 +59,12 @@ class IngestionConfig:
     """Central configuration.  Override via environment variables or subclass."""
 
     # Google Cloud
-    gcp_project: str = "your-gcp-project-id"
-    gcp_location: str = "us-central1"
+    gcp_project: str = os.getenv("GOOGLE_CLOUD_PROJECT", "mdepew-sandbox-488610")
+    gcp_location: str = os.getenv("GOOGLE_CLOUD_REGION", "us-central1")
 
     # Spanner
-    spanner_instance: str = "clinical-graph-instance"
-    spanner_database: str = "cdss_db"
+    spanner_instance: str = os.getenv("SPANNER_INSTANCE", "clinical-graph-instance")
+    spanner_database: str = os.getenv("SPANNER_DATABASE", "clinical-rag-spanner")
 
     # Vertex AI — Gemini model used for entity extraction
     llm_model: str = "gemini-2.0-flash-001"
@@ -791,11 +792,8 @@ class ClinicalIngestionPipeline:
 # =============================================================================
 
 if __name__ == "__main__":
-    config = IngestionConfig(
-        gcp_project="your-gcp-project-id",  # TODO: replace
-        spanner_instance="clinical-graph-instance",
-        spanner_database="cdss_db",
-    )
+    # IngestionConfig now pulls from environment variables by default
+    config = IngestionConfig()
 
     pipeline = ClinicalIngestionPipeline(config)
 
