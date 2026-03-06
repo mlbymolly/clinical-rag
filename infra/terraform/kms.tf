@@ -15,6 +15,28 @@
 # =============================================================================
 
 # ---------------------------------------------------------------------------
+# Import blocks — KMS resources can never be deleted from GCP.
+# If the key ring / crypto keys already exist (e.g., from a previous
+# deployment), these import blocks adopt them into Terraform state
+# instead of failing with a 409 "already exists" error.
+# ---------------------------------------------------------------------------
+
+import {
+  to = google_kms_key_ring.cdss
+  id = "projects/${var.project_id}/locations/${var.region}/keyRings/${var.kms_key_ring_name}-${var.environment}"
+}
+
+import {
+  to = google_kms_crypto_key.spanner
+  id = "projects/${var.project_id}/locations/${var.region}/keyRings/${var.kms_key_ring_name}-${var.environment}/cryptoKeys/spanner-cmek-key"
+}
+
+import {
+  to = google_kms_crypto_key.storage
+  id = "projects/${var.project_id}/locations/${var.region}/keyRings/${var.kms_key_ring_name}-${var.environment}/cryptoKeys/storage-cmek-key"
+}
+
+# ---------------------------------------------------------------------------
 # Key ring (regional — must be in the same region as Spanner)
 # ---------------------------------------------------------------------------
 
