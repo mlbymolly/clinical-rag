@@ -11,7 +11,7 @@
 # Usage:
 #   chmod +x infra/scripts/bootstrap.sh
 #   ./infra/scripts/bootstrap.sh \
-#       --project  your-gcp-project-id \
+#       --project  mdepew-sandbox-488610 \
 #       --region   us-central1 \
 #       --env      dev
 #
@@ -27,7 +27,7 @@ set -euo pipefail
 # Parse arguments
 # ---------------------------------------------------------------------------
 
-PROJECT_ID=""
+PROJECT_ID="$(gcloud config get-value project)"
 REGION="us-central1"
 ENVIRONMENT="dev"
 
@@ -133,7 +133,7 @@ if [[ ! -f "$TF_DIR/terraform.tfvars" ]]; then
   echo "  IMPORTANT: Edit $TF_DIR/terraform.tfvars before running terraform apply."
   # Pre-fill project_id and region
   sed -i.bak \
-    -e "s/your-gcp-project-id/$PROJECT_ID/" \
+    -e "s/mdepew-sandbox-488610/$PROJECT_ID/" \
     -e "s/us-central1/$REGION/" \
     -e "s/environment = \"dev\"/environment = \"$ENVIRONMENT\"/" \
     "$TF_DIR/terraform.tfvars"

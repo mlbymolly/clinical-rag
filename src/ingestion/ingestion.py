@@ -38,7 +38,7 @@ from google.cloud import spanner
 from google.cloud.spanner_v1 import param_types
 from langchain_core.documents import Document
 from langchain_experimental.graph_transformers import LLMGraphTransformer
-from langchain_experimental.graph_transformers.llm import (
+from langchain_community.graphs.graph_document import (
     GraphDocument,
     Node,
     Relationship,

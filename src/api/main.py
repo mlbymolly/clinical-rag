@@ -434,7 +434,7 @@ async def create_recommendation(
 
 if __name__ == "__main__":
     # Inject defaults for local development (won't be used in Cloud Run)
-    os.environ.setdefault("GOOGLE_CLOUD_PROJECT", "your-gcp-project-id")
+    os.environ.setdefault("GOOGLE_CLOUD_PROJECT", "mdepew-sandbox-488610")
     os.environ.setdefault("SPANNER_INSTANCE", "clinical-graph-instance")
     os.environ.setdefault("SPANNER_DATABASE", "cdss_db")
     os.environ.setdefault("GCP_REGION", "us-central1")

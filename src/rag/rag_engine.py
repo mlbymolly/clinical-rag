@@ -28,7 +28,7 @@ class RAGConfig:
     """Runtime configuration for the retrieval and generation engine."""
 
     # Google Cloud
-    gcp_project: str = "your-gcp-project-id"
+    gcp_project: str = "mdepew-sandbox-488610"
     gcp_location: str = "us-central1"
 
     # Spanner
@@ -803,7 +803,7 @@ if __name__ == "__main__":
     )
 
     config = RAGConfig(
-        gcp_project="your-gcp-project-id",  # TODO: replace
+        gcp_project="mdepew-sandbox-488610",  # TODO: replace
         spanner_instance="clinical-graph-instance",
         spanner_database="cdss_db",
     )

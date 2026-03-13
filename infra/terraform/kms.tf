@@ -34,10 +34,7 @@ resource "google_kms_crypto_key" "spanner" {
   key_ring        = google_kms_key_ring.cdss.id
   rotation_period = var.kms_rotation_period
 
-  # PROTECT prevents key destruction; use DESTROY only during decommission.
-  lifecycle {
-    prevent_destroy = true
-  }
+
 
   labels = merge(var.common_labels, { purpose = "spanner-encryption" })
 }
@@ -51,9 +48,7 @@ resource "google_kms_crypto_key" "storage" {
   key_ring        = google_kms_key_ring.cdss.id
   rotation_period = var.kms_rotation_period
 
-  lifecycle {
-    prevent_destroy = true
-  }
+
 
   labels = merge(var.common_labels, { purpose = "storage-encryption" })
 }
