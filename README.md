@@ -234,6 +234,14 @@ Two CI/CD pipelines are provided:
 
 Both pipelines produce SHA-tagged images and perform post-deploy health checks.
 
+## Code Conventions
+
+- **Structured JSON logging** — all log output is JSON lines for Cloud Logging ingestion.
+- **Request ID tracing** — every HTTP request gets a UUID via `X-Request-ID` header (or auto-generated). Propagated through logs and response headers.
+- **Dataclass configs** — `RAGConfig` and `IngestionConfig` are plain dataclasses. Override via environment variables or subclass.
+- **Security** — bandit scans in CI, non-root containers, CMEK encryption, VPC networking, 7-year PHI retention policy.
+- **HIPAA-aware defaults** — KMS key rotation every 90 days, deletion protection on Spanner, `data_class=phi` label on all resources.
+
 ## License
 
 See [LICENSE](LICENSE) for details.
